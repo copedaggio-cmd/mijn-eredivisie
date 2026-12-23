@@ -1,0 +1,178 @@
+
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102b20">
+<title>Mijn Eredivisie</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f2;color:#18251d;font-family:Arial,sans-serif}
+header{background:#102b20;color:white;padding:22px 16px}
+header h1{margin:0;font-size:25px}
+header p{margin:7px 0 0;color:#c5ddca}
+nav{display:flex;overflow:auto;background:#fff;position:sticky;top:0;box-shadow:0 2px 6px #0001}
+nav button{border:0;background:white;padding:15px 13px;font-weight:bold;white-space:nowrap;color:#345}
+nav button.active{color:#087b43;border-bottom:3px solid #087b43}
+main{padding:14px;max-width:850px;margin:auto}
+.panel{background:white;border-radius:12px;padding:14px;margin-bottom:13px;box-shadow:0 2px 8px #00008}
+h2{font-size:19px;margin:4px 0 14px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:10px 5px;text-align:center;border-bottom:1px solid #e8eee9}
+th{color:#607368}
+td:nth-child(2),th:nth-child(2){text-align:left}
+tr:last-child td{border-bottom:0}
+.muted{color:#738078;font-size:13px}
+.match{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #eee;gap:8px}
+.match:last-child{border:0}
+.score{font-weight:bold;white-space:nowrap}
+select{padding:10px;border:1px solid #ccd8cf;border-radius:8px;background:white}
+.stat{display:inline-block;background:#eaf4ed;padding:9px;border-radius:8px;margin:3px}
+#status{font-size:13px;color:#d9eddd;margin-top:10px}
+footer{text-align:center;color:#758078;font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<header>
+<h1>⚽ Mijn Eredivisie</h1>
+<p>Seizoen 2026 / 2027</p>
+<div id="status">Voetbalgegevens laden...</div>
+</header>
+<nav>
+<button class="active" data-tab="stand">Stand</button>
+<button data-tab="programma">Programma</button>
+<button data-tab="uitslagen">Uitslagen</button>
+<button data-tab="doelpunten">Doelpunten</button>
+<button data-tab="statistieken">Statistieken</button>
+</nav>
+<main>
+<section id="stand" class="tab">
+<div class="panel">
+<h2>🏆 Competitiestand</h2>
+<div id="table">Stand wordt geladen...</div>
+</div>
+</section>
+<section id="programma" class="tab" hidden>
+<div class="panel">
+<h2>📅 Komende wedstrijden</h2>
+<div id="fixtures">Laden...</div>
+</div>
+</section>
+<section id="uitslagen" class="tab" hidden>
+<div class="panel">
+<h2>⚽ Wedstrijduitslagen</h2>
+<div id="results">Laden...</div>
+</div>
+</section>
+<section id="doelpunten" class="tab" hidden>
+<div class="panel">
+<h2>🥅 Doelpuntenmakers</h2>
+<div id="goals">Laden...</div>
+</div>
+</section>
+<section id="statistieken" class="tab" hidden>
+<div class="panel">
+<h2>📊 Competitiestatistieken</h2>
+<div id="stats">Laden...</div>
+</div>
+</section>
+</main>
+<footer>Mijn Eredivisie • Gegevensbron: Open Matchday</footer>
+<script>
+const BASE="https://cdn.jsdelivr.net/gh/oladeeayo/open-matchday@master/data/NED_1_eredivisie/";
+let results=[],fixtures=[],goals=[];
+
+function csv(text){
+ const rows=[];let row=[],cell="",quoted=false;
+ for(let i=0;i<text.length;i++){
+  const c=text[i],n=text[i+1];
+  if(c==='"'&&quoted&&n==='"'){cell+='"';i++}
+  else if(c==='"')quoted=!quoted;
+  else if(c===','&&!quoted){row.push(cell);cell=""}
+  else if((c==='\n'||c==='\r')&&!quoted){
+   if(c==='\r'&&n==='\n')i++;
+   row.push(cell);if(row.some(x=>x!==""))rows.push(row);
+   row=[];cell="";
+  }else cell+=c;
+ }
+ if(cell.length||row.length){row.push(cell);rows.push(row)}
+ const headers=rows.shift().map(x=>x.trim());
+ return rows.map(r=>Object.fromEntries(headers.map((h,i)=>[h,(r[i]||"").trim()])));
+}
+async function load(file){
+ const response=await fetch(BASE+file+"_2627.csv");
+ if(!response.ok)throw Error(file+" niet gevonden");
+ return csv(await response.text());
+}
+function date(s){
+ if(!s)return "";
+ const d=new Date(s+"T12:00:00");
+ return d.toLocaleDateString("nl-NL",{day:"numeric",month:"short",year:"numeric"});
+}
+function safe(s){
+ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function standings(){
+ const teams={};
+ function team(n){if(!teams[n])teams[n]={name:n,p:0,w:0,d:0,l:0,gf:0,ga:0,pts:0};return teams[n]}
+ results.forEach(m=>{
+  if(m.ft_home===""||m.ft_away==="")return;
+  const h=team(m.home),a=team(m.away);
+  const x=Number(m.ft_home),y=Number(m.ft_away);
+  h.p++;a.p++;h.gf+=x;h.ga+=y;a.gf+=y;a.ga+=x;
+  if(x>y){h.w++;h.pts+=3;a.l++}
+  else if(x<y){a.w++;a.pts+=3;h.l++}
+  else{h.d++;a.d++;h.pts++;a.pts++}
+ });
+ return Object.values(teams).sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf);
+}
+function render(){
+ const t=standings();
+ document.getElementById("table").innerHTML=t.length?
+ `<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Club</th><th>Wed</th><th>W</th><th>G</th><th>V</th><th>+/-</th><th>Pnt</th></tr></thead><tbody>`+
+ t.map((x,i)=>`<tr><td>${i+1}</td><td><b>${safe(x.name)}</b></td><td>${x.p}</td><td>${x.w}</td><td>${x.d}</td><td>${x.l}</td><td>${x.gf-x.ga}</td><td><b>${x.pts}</b></td></tr>`).join("")+
+ `</tbody></table></div>`:"Nog geen uitslagen beschikbaar.";
+
+ const upcoming=fixtures.slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ document.getElementById("fixtures").innerHTML=upcoming.length?
+ upcoming.map(m=>`<div class="match"><div><b>${safe(m.home)} – ${safe(m.away)}</b><div class="muted">${date(m.date)} · ${safe(m.time)}</div></div><span class="muted">Ronde ${safe(m.gw)}</span></div>`).join(""):"Geen komende wedstrijden gevonden.";
+
+ const played=results.slice().sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+ document.getElementById("results").innerHTML=played.length?
+ played.map(m=>`<div class="match"><div><b>${safe(m.home)} – ${safe(m.away)}</b><div class="muted">${date(m.date)} · Ronde ${safe(m.gw)}</div></div><span class="score">${safe(m.ft_home)} – ${safe(m.ft_away)}</span></div>`).join(""):"Nog geen uitslagen beschikbaar.";
+
+ const scorers={};
+ goals.forEach(g=>{if(g.scorer){scorers[g.scorer]=(scorers[g.scorer]||0)+1}});
+ const top=Object.entries(scorers).sort((a,b)=>b[1]-a[1]);
+ document.getElementById("goals").innerHTML=top.length?
+ top.map((x,i)=>`<div class="match"><b>${i+1}. ${safe(x[0])}</b><b>${x[1]} doelpunten</b></div>`).join(""):"Er zijn geen namen van doelpuntenmakers beschikbaar in deze gegevens.";
+
+ const total=results.length;
+ const gf=results.reduce((s,m)=>s+(Number(m.ft_home)||0)+(Number(m.ft_away)||0),0);
+ const avg=total?(gf/total).toFixed(2):"0";
+ document.getElementById("stats").innerHTML=
+ `<span class="stat">${t.length} clubs</span><span class="stat">${total} wedstrijden</span><span class="stat">${gf} doelpunten</span><span class="stat">${avg} goals per wedstrijd</span>`;
+}
+async function start(){
+ try{
+  [results,fixtures,goals]=await Promise.all([
+   load("results"),load("fixtures"),load("goals")
+  ]);
+  render();
+  document.getElementById("status").textContent=
+   "✓ Gegevens geladen · "+new Date().toLocaleDateString("nl-NL");
+ }catch(e){
+  document.getElementById("status").textContent="Fout bij laden: "+e.message;
+  document.getElementById("table").textContent="Controleer de internetverbinding en gegevensbron.";
+ }
+}
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{
+ document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));
+ b.classList.add("active");
+ document.querySelectorAll(".tab").forEach(x=>x.hidden=x.id!==b.dataset.tab);
+}));
+start();
+</script>
+</body>
+</html>
